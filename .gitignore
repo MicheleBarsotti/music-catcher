@@ -1,0 +1,79 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Test / coverage / cache
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.uv-cache/
+.yt-dlp-cache/
+.cache/
+.config/
+
+# Local application state and preferences
+app_config.json
+download_state.json
+yt_music_downloader.log
+*.log
+
+# Generated helper with local absolute paths
+bashrc-snippet-ytdl.txt
+
+# Downloaded media, sidecars and temporary files
+e2e_output/
+downloads/
+output/
+*.mp3
+*.mp4
+*.m4a
+*.webm
+*.mkv
+*.avi
+*.mov
+*.flv
+*.wav
+*.flac
+*.aac
+*.ogg
+*.opus
+*.lrc
+*.srt
+*.vtt
+*.webp
+*.part
+*.ytdl
+*.temp.*
+
+# Local CSV inputs/jobs (examples are kept)
+/*.csv
+!examples/*.csv
+!tests/fixtures/*.csv
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+cookies.txt
+*netscape*.txt
+*.pem
+*.key
+secrets/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
