@@ -1,214 +1,207 @@
-# yt-music-downloader
+# music-catcher
 
-Applicazione desktop Python (GUI Tkinter) per scaricare audio/video da **YouTube e altri siti supportati da `yt-dlp`**, a partire da un file CSV oppure incollando direttamente un link. Supporto opzionale a testi/LRC, coda con log/stati e ripresa dei download completati.
+A desktop application for downloading **audio (MP3)** and **video (MP4)** from YouTube and other sites supported by [`yt-dlp`](https://github.com/yt-dlp/yt-dlp). Use it either from a CSV job list or by pasting a link directly ("catcher" workflow), with a dedicated dialog that turns playlists into CSV jobs.
 
-> **Avviso legale/copyright**: usa questo strumento **solo** per contenuti di cui possiedi i diritti, contenuti con licenza libera o per i quali hai esplicita autorizzazione. Scaricare o distribuire musica/video/testi protetti senza permesso può violare il copyright e i termini di servizio delle piattaforme. Anche i testi (LRC/TXT) sono soggetti a copyright: usa e conserva solo testi di cui hai diritto.
+> The repository is `music-catcher`; the Python package and console scripts keep the `yt-music-downloader` / `ytdl-run` names.
 
-## Caratteristiche
+![Music Catcher GUI](docs/images/gui.png)
+*The desktop interface: quick-paste bar, CSV queue, destination and cookie settings, progress and logs.*
 
-- GUI desktop (Tkinter/ttk), esecuzione download in thread separato (UI non bloccante) con interruzione pulita.
-- Input da CSV con intestazione: `url,tipo,nome_traccia,testo` oppure **link diretto incollato** nella barra "Incolla link" (Accoda / Accoda e scarica).
-- Supporto multi-sito tramite `yt-dlp` (YouTube, YouTube Music, Vimeo e molti altri). Per YouTube, se il client di default non espone stream, l'app riprova automaticamente con client alternativi (es. `android`) per aumentare la compatibilità.
-- `audioonly` → miglior audio convertito in **MP3** (FFmpeg, qualità alta), con metadati e thumbnail/cover quando disponibili (embed cover via `mutagen`, incluso nelle dipendenze).
-- `video` → **MP4** (video+audio, qualità ragionevole).
-- Nomi file sanitizzati per Linux, preservando gli accenti italiani quando possibile; niente sovrascritture (file esistente → saltato/"già presente").
-- Supporto playlist: incollando un link di playlist si apre una finestra per selezionare gli elementi e generare automaticamente un CSV (poi caricabile nell'app).
-- `testo=si` (per audio): tenta recupero via [LRCLIB](https://lrclib.net) (fonte pubblica, senza login/API key) e salva `<nome_traccia>.lrc` sincronizzato se disponibile, altrimenti `<nome_traccia>.txt` con testo semplice, altrimenti segnala "testo non trovato". Nessun testo inventato.
-- Persistenza stato `download_state.json` nella cartella di destinazione (salta i già completati per stessa coppia CSV+destinazione, su conferma).
-- Log con timestamp in UI e su file `yt_music_downloader.log` (nella cartella di destinazione, se nota).
-- CSV recenti/rilanciabili (preferenze salvate in `app_config.json` nella cartella progetto).
-- FFmpeg rilevato automaticamente dal `PATH`, con percorso configurabile dalla GUI.
+> **Legal notice:** use this tool only for content you own, that is under a free license, or that you are explicitly authorized to download. Downloading or redistributing copyrighted music, video, or lyrics may violate copyright law and platform terms of service. Lyrics (`.lrc` / `.txt`) are copyrighted too: only keep material you have rights to.
 
-## Struttura del progetto
+## Features
 
-Il progetto è autonomo: codice, test, documentazione e dipendenze sono versionati; download, log e configurazione locale restano fuori dal repository.
+- **Desktop GUI** (Tkinter/ttk) with downloads running in a background thread, live progress, timestamped logs, and clean cooperative cancellation.
+- **Two input modes**: batch CSV (`url,tipo,nome_traccia,testo`) or quick paste of any `http(s)` link.
+- **Playlist → CSV dialog**: paste a playlist/channel link and get a window to select entries, edit output names, choose type/lyrics, and save or load the resulting CSV immediately.
+- **MP3 audio** (`audioonly`): best audio converted with FFmpeg at high quality, with metadata and cover art embedded when available (via `mutagen`).
+- **MP4 video** (`video`): best reasonable video+audio merged into MP4.
+- **Multi-site support** via `yt-dlp`, plus automatic multi-client fallback for YouTube when the default client cannot expose streams.
+- **YouTube EJS support**: `yt-dlp-ejs` is bundled and the app auto-detects `deno` / `node` / `quickjs` / `bun`.
+- **Optional lyrics** via [LRCLIB](https://lrclib.net) (public community source, no login or API key): synchronized `.lrc`, plain `.txt`, or "not found" — never fabricated.
+- **Safe filenames** (Linux-friendly, preserves accented characters), no overwrites (existing files are skipped).
+- **Resume support**: `download_state.json` in the destination folder lets you skip already completed jobs for the same CSV + destination.
+- **Rate-limit friendly**: small polite delays between requests/downloads; the queue stops on `rate-limited` / `429` instead of hammering every item.
 
-```
-yt-music-downloader/
-  pyproject.toml  uv.lock  README.md  RESEARCH.md  VERIFICATION.md
-  .gitignore  .gitattributes  .editorconfig  .python-version
-  run.sh  install-global-command.sh
-  examples/
-    brani_esempio.csv
-  src/yt_music_downloader/
-    __init__.py  main.py  gui.py  downloader.py  csv_handler.py
-    playlist_dialog.py  lyrics.py  file_utils.py  config.py
-  tests/
-    test_csv_handler.py  test_file_utils.py  test_downloader.py  test_cli.py
-```
+## How it works
 
-## Prerequisiti (Ubuntu)
+![User workflow](docs/images/workflow.png)
+*From a pasted link or CSV to MP3/MP4 output, including the playlist-to-CSV step and the rate-limit safeguard.*
 
-- **Python** 3.10+ (testato con 3.12).
-- **uv** (gestione ambiente, dipendenze, esecuzione).
-- **FFmpeg** (richiesto da `yt-dlp` per merge/conversione/estrazione audio e metadati).
-- **Tkinter** (`python3-tk`) per la GUI, se non già presente.
-- **JavaScript runtime** per YouTube EJS (`deno` consigliato, oppure `node`): rilevato automaticamente dal `PATH`. `yt-dlp-ejs` è incluso nelle dipendenze Python.
+## Requirements
 
-Installazione pacchetti di sistema (se necessari):
+| Requirement | Purpose | Notes |
+| --- | --- | --- |
+| **Python 3.12** | Runtime | Pinned in `.python-version`; `pyproject.toml` allows `>=3.10` |
+| **[uv](https://docs.astral.sh/uv/)** | Dependency and environment manager | No global `pip`, no manual venv activation |
+| **FFmpeg** | Audio conversion, merge, metadata | Required for MP3/MP4 output |
+| **Tkinter** (`python3-tk`) | GUI | Usually bundled with system Python on Ubuntu |
+| **JS runtime** (`deno` or `node`) | YouTube EJS challenge solving | Auto-detected; `yt-dlp-ejs` is installed by `uv sync` |
+
+On Ubuntu / Debian:
 
 ```bash
 sudo apt update
 sudo apt install -y ffmpeg python3-tk nodejs
 ```
 
-### Installare `uv` (se non presente)
-
-Vedi https://docs.astral.sh/uv/ — esempio:
+Install `uv` if needed (see https://docs.astral.sh/uv/):
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-Assicurati che `~/.local/bin` sia nel `PATH` (vedi sotto), poi verifica:
-
-```bash
-uv --version
-```
-
-## Pubblicazione iniziale sul repository privato
-
-Il repository Git locale è già inizializzato sul branch `main`; `.gitignore` esclude media, cache, log, configurazione locale e segreti.
-
-```bash
-git add .
-git commit -m "Initial commit"
-git remote add origin <URL_DEL_TUO_REPO_PRIVATO>
-git push -u origin main
-```
-
-## Portare il progetto su un altro PC
-
-```bash
-git clone <URL_DEL_TUO_REPO_PRIVATO> yt-music-downloader
-cd yt-music-downloader
-uv sync
-uv run ytdl-run --check
-uv run ytdl-run
-```
-
-Al primo avvio reimposta dalla GUI la cartella di destinazione, l'eventuale percorso FFmpeg e il browser per i cookie. Nessun file scaricato o dato locale viene trasferito dal repository.
-
-## Installazione e setup (dentro la cartella progetto)
-
-```bash
-cd yt-music-downloader
-uv sync
-```
-
-`uv sync` crea/aggiorna il virtual environment in `.venv` e installa le dipendenze dichiarate in `pyproject.toml` (lock in `uv.lock`). Non viene usato `pip` globale e non è richiesta l'attivazione manuale del venv per l'uso normale.
-
-Verifica rapida:
-
-```bash
-uv run python -c "import yt_dlp; print('yt-dlp OK')"
-uv run ytdl-run --help
-uv run ytdl-run --check
-```
-
-## Avvio dell'app
-
-Dalla cartella del progetto (senza attivare manualmente il venv):
-
-```bash
-uv run ytdl-run
-# oppure
-./run.sh
-```
-
-`ytdl-run` (anche `ytdl-gui` / `yt-music-downloader`) avvia l'interfaccia grafica.
-
-### Uso rapido senza CSV (stile "catcher")
-
-1. Incolla un link nel campo **Incolla link** (o premi **Incolla** per usare gli appunti).
-2. Scegli `video` o `audioonly`.
-3. Premi **Accoda** per aggiungerlo alla coda, oppure **Accoda e scarica** per avviare subito.
-4. Se non hai ancora scelto una destinazione, l'app la chiede; senza CSV viene creato `download_rapidi.csv` nella cartella di destinazione.
-5. Se il link è una playlist (o contiene `list=`), si apre la finestra **Playlist → CSV**: seleziona gli elementi, scegli `tipo`/`testo`, premi **Crea CSV e carica** per usare subito la coda.
-
-### Comando globale (alias verso `.venv`, opzionale)
-
-Per avere `ytdl-run` disponibile da qualsiasi terminale senza attivare il venv, è fornito `install-global-command.sh` che **non modifica file fuori dal progetto**: genera lo snippet `bashrc-snippet-ytdl.txt` nella cartella e lo stampa a schermo.
-
-```bash
-cd yt-music-downloader
-./install-global-command.sh
-```
-
-Lo snippet aggiunge nel blocco `# YTDL CONFIG ... # END YTDL CONFIG`:
-- `YTDL_VENV` puntato al `.venv` del progetto
-- alias per ogni entry point `ytdl-*` (e `yt-music-downloader`) esposto in `.venv/bin` (i nuovi comandi appaiono al prossimo shell dopo `uv sync`)
-- `alias ytdl-env="source $YTDL_VENV/bin/activate && echo 'ytdl env activated'"`
-
-**Applicazione (richiede autorizzazione dell'utente, path esterno al progetto):** aggiungi/sostituisci quel blocco in `~/.bashrc`, poi apri un nuovo terminale o esegui `source ~/.bashrc`. Verifica con `ytdl-run --help` da una directory qualsiasi.
-
-Se `~/.local/bin` non è nel `PATH`, aggiungi a `~/.bashrc` o `~/.profile`:
-
-```bash
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-poi ricarica la shell (`source ~/.bashrc`).
+## Quick start on a new machine
 
-## Formato CSV
-
-Intestazione esatta:
-
+```bash
+git clone git@github.com:MicheleBarsotti/music-catcher.git
+cd music-catcher
+uv sync
+uv run ytdl-run --check
+uv run ytdl-run
 ```
-url,tipo,nome_traccia,testo
-```
 
-- `url`: URL completo video/playlist. Qualsiasi sito supportato da `yt-dlp` (YouTube, Vimeo, ...).
-- `tipo`: `audioonly` oppure `video`.
-- `nome_traccia`: nome desiderato del file (senza estensione). Se vuoto, viene usato il titolo del video (sanitizzato).
-- `testo`: `si` oppure `no`.
+- `uv sync` creates `.venv` and installs the exact locked dependencies from `uv.lock`.
+- `ytdl-run --check` verifies `yt-dlp`, FFmpeg, and the JavaScript runtime (exit code 0 means ready).
+- `ytdl-run` (also `ytdl-gui`, `yt-music-downloader`) launches the GUI. You can also run `./run.sh`.
 
-Esempio (`examples/brani_esempio.csv` incluso):
+No downloaded media, local configuration, or cookies are transferred with the repository; set your destination and preferences in the GUI on first launch.
+
+## Using the GUI
+
+The interface is in Italian. Here is a quick label guide:
+
+| UI label | Meaning |
+| --- | --- |
+| `Incolla link` / `Incolla` | Paste link field / paste from clipboard |
+| `Accoda` | Add link to the queue |
+| `Accoda e scarica` | Add link and start downloading |
+| `Playlist → CSV` | Open the playlist-to-CSV dialog |
+| `Avvia download` / `Interrompi` | Start downloads / stop |
+| `Salva pref.` | Save preferences (`app_config.json`) |
+| `Cookie browser/file` | Optional browser profile or Netscape `cookies.txt` |
+| `Cartella destinazione` | Output folder |
+
+### Quick paste (catcher mode)
+
+1. Paste a URL into **Incolla link** (or click **Incolla** to read the clipboard).
+2. Choose `video` or `audioonly`.
+3. Click **Accoda** to enqueue, or **Accoda e scarica** to start immediately.
+4. If no destination is set yet, the app asks for one and creates `download_rapidi.csv` in that folder when starting without a CSV.
+5. If the link is a playlist (or contains `list=`), the **Playlist → CSV** dialog opens automatically.
+
+### Playlist → CSV dialog
+
+- Fetches playlist/channel entries without downloading anything.
+- Toggle individual entries in the **incl.** column (double-click), double-click **nome_traccia** to set a custom filename, or use **Seleziona tutti** / **Deseleziona tutti** / **Inverti** / **Imposta nome...** (`Space` toggles selected rows).
+- Pick `tipo` (`audioonly` or `video`) and `testo` (`si` or `no`) for all generated rows.
+- **Crea CSV...** saves the CSV; **Crea CSV e carica** saves it and loads it straight into the download queue.
+
+### CSV batch mode
+
+Exact header:
 
 ```csv
 url,tipo,nome_traccia,testo
-https://www.youtube.com/watch?v=VIDEO_ID,audioonly,Canzone bella,si
-https://www.youtube.com/watch?v=VIDEO_ID,video,Video canzone,no
 ```
 
-Regole: righe vuote ignorate; spazi/UTF-8/accenti gestiti; URL o campi non validi → errore per riga senza bloccare le altre.
+| Column | Values | Description |
+| --- | --- | --- |
+| `url` | any `http(s)` URL | Video or playlist URL supported by `yt-dlp` |
+| `tipo` | `audioonly` \| `video` | MP3 audio or MP4 video |
+| `nome_traccia` | string (may be empty) | Output filename without extension; empty uses the sanitized video title |
+| `testo` | `si` \| `no` | Attempt lyrics lookup (audio only) |
 
-## Comportamento download
+Example (`examples/brani_esempio.csv` is included):
 
-- **audioonly**: miglior traccia audio → convertita in MP3, metadati e thumbnail/cover se disponibili. File: `<nome_traccia>.mp3`.
-- **video**: video+audio migliore qualità ragionevole, merge MP4. File: `<nome_traccia>.mp4`.
-- **testo=si** (audio): cerca testi via LRCLIB; salva `<nome_traccia>.lrc` (sincronizzato, stesso basename dell'audio) se disponibile, altrimenti `<nome_traccia>.txt` ("testo semplice salvato"), altrimenti "testo non trovato". Nessun testo inventato, nessun tag testo incorporato automaticamente.
-- **File già esistente** nella destinazione: non sovrascritto, stato "saltato/già presente".
-- **Playlist**: il link può essere convertito in CSV dalla finestra dedicata; ogni elemento viene poi scaricato nella stessa cartella di destinazione (naming sicuro/deterministico).
-- **Errori/URL non valido/tipo invalido**: segnalati per riga, gli altri download proseguono.
-- **Stato e ripresa**: `download_state.json` nella destinazione; al riavvio con stesso CSV+destinazione l'app propone di saltare i già completati.
-- **Interruzione**: pulsante "Interrompi" ferma la coda in modo pulito.
+```csv
+url,tipo,nome_traccia,testo
+https://www.youtube.com/watch?v=VIDEO_ID,audioonly,My Song,si
+https://www.youtube.com/watch?v=VIDEO_ID,video,My Video,no
+```
 
-## Test
+Blank lines are ignored, UTF-8 and accented characters are handled, and invalid rows are reported individually without blocking the rest of the queue.
 
-I test non eseguono download reali da YouTube (uso di mock):
+### Cookies and authentication
+
+Cookies are **optional and off by default** — the app does not read your browser cookies unless you explicitly configure it. In **Cookie browser/file** you can put:
+
+- a dedicated browser profile, e.g. `chrome:Profile 2` (format `BROWSER[+KEYRING][:PROFILE][::CONTAINER]`), or
+- the absolute path to a Netscape-format `cookies.txt` exported from that profile.
+
+Use a separate profile/account rather than your main or work browser profile. Close the browser when using direct browser-cookie access. The setting is saved only in `app_config.json`, which is gitignored, and `cookies.txt` is also gitignored.
+
+## How downloads work
+
+- `audioonly` → best audio → **MP3** (`libmp3lame`, high quality), metadata and cover art when available → `<name>.mp3`.
+- `video` → best video+audio → **MP4** → `<name>.mp4`.
+- `testo=si` → LRCLIB lookup → `<name>.lrc` (synchronized), otherwise `<name>.txt` (plain text), otherwise "testo non trovato".
+- Existing target files are never overwritten (`saltato` / "già presente").
+- Playlist URLs are expanded into individual entries and downloaded into the same destination folder.
+- Per-job errors are isolated; the remaining jobs continue unless a rate limit is detected.
+- `download_state.json` in the destination enables resuming/skipping completed jobs for the same CSV + destination.
+- YouTube extraction uses a multi-client fallback and the detected JS runtime (`yt-dlp-ejs`), with polite delays (`sleep_requests=0.75`, `sleep_interval=3`, `max_sleep_interval=6`). On `rate-limited` / `429`, the queue stops so you can wait (~1 hour) instead of extending the block.
+
+## Local files and version control
+
+Versioned: source code, tests, docs, `pyproject.toml`, `uv.lock`, helper scripts, and `examples/`.
+
+Ignored by `.gitignore`: `.venv/`, `.uv-cache/`, `.yt-dlp-cache/`, `.cache/`, `.config/`, Python/pytest caches, `e2e_output/` and downloaded media (`.mp3`, `.mp4`, `.m4a`, `.webm`, ...), lyrics (`.lrc`, `.srt`), logs, `app_config.json`, `download_state.json`, local CSVs, `cookies.txt`, and secrets.
+
+## Optional: global shell command
+
+`./install-global-command.sh` **only generates** `bashrc-snippet-ytdl.txt` inside the project and prints it; it does not modify files outside the repo. If you choose to apply it manually, add/replace the `# YTDL CONFIG ... # END YTDL CONFIG` block in `~/.bashrc` to get `ytdl-run` from any directory.
+
+## Development
 
 ```bash
-cd yt-music-downloader
+uv sync
 uv run pytest
+uv run ytdl-run --check
+uv lock --check
 ```
 
-## Note su testi e copyright (LRC/LRCLIB)
+Unit tests mock `yt_dlp` and network calls — no real downloads are performed.
 
-- I testi e la loro sincronizzazione possono essere protetti da copyright; salva e usa solo materiale per cui hai diritto.
-- LRCLIB è un servizio pubblico/community: la disponibilità/accuratezza non è garantita. Il client invia un `User-Agent` identificativo e rispetta un uso responsabile.
-
-## Limitazioni note
-
-- La qualità/disponibilità dipende dal sito, da `yt-dlp` e FFmpeg. Alcuni contenuti (DRM, region-lock, membri, SABR-only) possono restare non scaricabili.
-- Il fallback multi-client YouTube aiuta ma non garantisce ogni link; aggiorna `yt-dlp` (`uv lock --upgrade-package yt-dlp && uv sync`) quando YouTube cambia.
-- Per ridurre il rate limiting l'app applica un piccolo delay tra richieste/download e ferma la coda se rileva un blocco per rate limit: in quel caso attendi circa un'ora prima di riprovare.
-- Il recupero LRC non è garantito per ogni brano; in assenza di sync viene salvato testo semplice se disponibile.
-- La verifica GUI/end-to-end reale richiede un ambiente grafico e URL di test autorizzati.
+![Architecture](docs/images/architecture.png)
+*Module overview: GUI and playlist dialog feed the downloader, which coordinates `yt-dlp`/EJS, FFmpeg, LRCLIB, state and logs.*
 
 
-## Cosa viene versionato
+| Path | Responsibility |
+| --- | --- |
+| `src/yt_music_downloader/main.py` | CLI entry point (`--version`, `--check`, GUI launch) |
+| `src/yt_music_downloader/config.py` | Paths, `AppConfig`, FFmpeg/JS-runtime detection |
+| `src/yt_music_downloader/gui.py` | Tkinter app, thread-safe queue, state/resume, logs |
+| `src/yt_music_downloader/downloader.py` | `yt-dlp` orchestration, clients, EJS, cookies, rate-limit handling |
+| `src/yt_music_downloader/playlist_dialog.py` | Playlist fetch and CSV builder window |
+| `src/yt_music_downloader/csv_handler.py` | CSV parsing, validation, saving |
+| `src/yt_music_downloader/lyrics.py` | LRCLIB client and lyric file writing |
+| `src/yt_music_downloader/file_utils.py` | URL checks and filename helpers |
+| `tests/` | `pytest` suite (24 tests) |
 
-Versionati: codice sorgente, test, documentazione, `pyproject.toml`, `uv.lock`, script di avvio e file di esempio in `examples/`.
+## Contributing
 
-Esclusi da `.gitignore`: `.venv/`, `.uv-cache/`, cache Python/pytest, `e2e_output/`, media scaricati (`.mp3`, `.mp4`, `.m4a`, `.webm`, ...), testi `.lrc`/`.srt`, log, `app_config.json`, `download_state.json`, CSV locali e file sensibili come `cookies.txt`.
+Contributions are welcome. To keep the project easy to maintain:
+
+1. Branch from `main` in your own checkout (or a separate git worktree) and keep changes focused.
+2. Follow the existing Python 3.12 conventions: type hints, `from __future__ import annotations`, small helpers, consistent formatting (`.editorconfig`).
+3. Add or update offline unit tests in `tests/` for any behavior change; keep tests mocked and deterministic.
+4. Before opening a pull request, run `uv run pytest`, `uv run ytdl-run --check`, and `uv lock --check` (after dependency changes).
+5. Never commit downloaded media, lyrics, logs, `app_config.json`, `download_state.json`, `cookies.txt`, or credentials — `.gitignore` already excludes them.
+6. In the PR description, state what changed, why, how you verified it, and any `yt-dlp` / YouTube caveats.
+7. When bumping `yt-dlp` or `yt-dlp-ejs`, update `uv.lock` and re-verify EJS extraction on a real URL.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `No supported JavaScript runtime`, `Signature solving failed`, `n challenge failed`, `SABR-only` | Missing JS runtime or outdated `yt-dlp` | Install `deno` or `nodejs`, run `uv run ytdl-run --check`, then `uv lock --upgrade-package yt-dlp && uv sync` |
+| `The current session has been rate-limited` / `429` | YouTube throttled the IP/session | The queue stops automatically; wait about an hour, reduce batch size, consider a dedicated cookie profile |
+| `This video is not available` | Client/SABR issue, region lock, members-only, or DRM | Check runtime and cookies, update `yt-dlp`; some content remains unavailable |
+| `ffmpeg: NON TROVATO` | FFmpeg not on `PATH` | `sudo apt install -y ffmpeg`, or set its path in the GUI |
+| GUI fails to start (`Tkinter`) | `python3-tk` missing | `sudo apt install -y python3-tk` |
+
+## Stack
+
+[`yt-dlp`](https://github.com/yt-dlp/yt-dlp) · `yt-dlp-ejs` · FFmpeg · `mutagen` · [LRCLIB](https://lrclib.net) · Tkinter · [`uv`](https://docs.astral.sh/uv/)
